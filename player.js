@@ -108,6 +108,42 @@ class StreamFlowPlayer {
             this.loadVideo();
         }
     }
+    loadLocalFile(file) {
+    // Reset UI & state like normal loading
+    this.hideError();
+    this.showPlayerSection();
+    this.showLoading();
+
+    // Mark this as local playback
+    this.currentUrl = "local-file";
+    this.supportsRangeRequests = false;
+    this.rangeRequestChecked = true;
+
+    // Reset tracking
+    this.lastBufferTime = 0;
+    this.lastBufferedAmount = 0;
+    this.networkSpeedSamples = [];
+    this.maxWatchedPosition = 0;
+    this.bufferRanges = [];
+
+    // Clean previous source
+    this.video.pause();
+    this.video.removeAttribute("src");
+    this.video.load();
+
+    // Create local object URL
+    const objectUrl = URL.createObjectURL(file);
+
+    this.video.src = objectUrl;
+    this.video.preload = "auto";
+    this.video.load();
+
+    // Cleanup memory when video ends or changes
+    this.video.onended = () => {
+        URL.revokeObjectURL(objectUrl);
+    };
+}
+
     
     bindEvents() {
         // URL Input
@@ -747,6 +783,7 @@ class StreamFlowPlayer {
     
     calculateNetworkSpeed(totalBuffered, now) {
         // Initialize on first call
+        if (this.currentUrl === "local-file") return;
         if (this.lastBufferTime === 0) {
             this.lastBufferTime = now;
             this.lastBufferedAmount = totalBuffered;
@@ -1243,7 +1280,20 @@ class StreamFlowPlayer {
 // Initialize player when DOM is ready
 document.addEventListener('DOMContentLoaded', () => {
     window.streamFlow = new StreamFlowPlayer();
+    const fileInput = document.getElementById("localVideo");
+    const openBtn = document.getElementById("openLocalVideo");
+
+    openBtn.addEventListener("click", () => fileInput.click());
+
+    fileInput.addEventListener("change", e => {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        window.streamFlow.loadLocalFile(file);
+        fileInput.value = ""; // allow re-selecting same file
+    });
 });
+
 
 // Service Worker for offline support (optional enhancement)
 if ('serviceWorker' in navigator) {

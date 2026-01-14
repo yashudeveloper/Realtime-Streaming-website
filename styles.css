@@ -336,6 +336,15 @@ body {
     transform: translateY(0);
 }
 
+#local-rapper{
+    display: flex;
+    justify-content: center;
+    margin-top: 10px;
+}
+#localVideo{
+    display: none;
+}
+
 /* Proxy Option Toggle */
 .proxy-option {
     display: flex;
