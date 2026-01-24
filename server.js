@@ -3,13 +3,44 @@
  * Bypasses CORS and hotlink restrictions for video streaming
  */
 
+require('dotenv').config();
 const http = require('http');
 const https = require('https');
 const url = require('url');
 const path = require('path');
 const fs = require('fs');
 
-const PORT = 4000;
+const PORT = process.env.PORT || 4000;
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').filter(o => o);
+const IS_DEV = process.env.NODE_ENV !== 'production';
+
+// Structured logging helper
+const logger = {
+    info: (msg, meta = {}) => console.log(`[${new Date().toISOString()}] INFO: ${msg}`, Object.keys(meta).length ? meta : ''),
+    warn: (msg, meta = {}) => console.warn(`[${new Date().toISOString()}] WARN: ${msg}`, Object.keys(meta).length ? meta : ''),
+    error: (msg, meta = {}) => console.error(`[${new Date().toISOString()}] ERROR: ${msg}`, Object.keys(meta).length ? meta : '')
+};
+
+// Basic in-memory rate limiting
+const rateLimit = {
+    windowMs: 60 * 1000, // 1 minute
+    maxRequests: 100,
+    requests: new Map(),
+    check: (ip) => {
+        const now = Date.now();
+        const userData = rateLimit.requests.get(ip) || { count: 0, startTime: now };
+        
+        if (now - userData.startTime > rateLimit.windowMs) {
+            userData.count = 1;
+            userData.startTime = now;
+        } else {
+            userData.count++;
+        }
+        
+        rateLimit.requests.set(ip, userData);
+        return userData.count <= rateLimit.maxRequests;
+    }
+};
 
 // MIME types for serving static files
 const MIME_TYPES = {
@@ -26,9 +57,27 @@ const MIME_TYPES = {
 const server = http.createServer(async (req, res) => {
     const parsedUrl = url.parse(req.url, true);
     const pathname = parsedUrl.pathname;
+    const clientIp = req.socket.remoteAddress;
+
+    // Security: Basic Rate Limiting
+    if (!rateLimit.check(clientIp)) {
+        logger.warn(`Rate limit exceeded for IP: ${clientIp}`);
+        res.writeHead(429, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Too many requests, please try again later.' }));
+        return;
+    }
     
-    // Add CORS headers to all responses
-    res.setHeader('Access-Control-Allow-Origin', '*');
+    // Security: Restricted CORS
+    const origin = req.headers.origin;
+    if (ALLOWED_ORIGINS.length === 0 || ALLOWED_ORIGINS.includes(origin) || (IS_DEV && !origin)) {
+        res.setHeader('Access-Control-Allow-Origin', origin || '*');
+    } else {
+        logger.warn(`Rejected unauthorized origin: ${origin}`);
+        res.writeHead(403);
+        res.end('Origin not allowed');
+        return;
+    }
+
     res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Range, Content-Type');
     res.setHeader('Access-Control-Expose-Headers', 'Content-Length, Content-Range, Accept-Ranges');
@@ -50,16 +99,15 @@ const server = http.createServer(async (req, res) => {
             return;
         }
         
-        console.log(`\n🎬 Proxying: ${videoUrl}`);
+        logger.info(`Proxying request`, { url: videoUrl, ip: clientIp });
         
         try {
             await proxyVideo(videoUrl, req, res);
         } catch (error) {
-            console.error('❌ Proxy error:', error.message);
-            // Only send error if headers haven't been sent
+            logger.error('Proxy error', { message: error.message, url: videoUrl });
             if (!res.headersSent) {
                 res.writeHead(500, { 'Content-Type': 'application/json' });
-                res.end(JSON.stringify({ error: error.message }));
+                res.end(JSON.stringify({ error: 'Internal server error while proxying' }));
             }
         }
         return;
@@ -71,6 +119,7 @@ const server = http.createServer(async (req, res) => {
     
     // Security: prevent directory traversal
     if (!filePath.startsWith(__dirname)) {
+        logger.warn(`Traversal attempt detected`, { path: filePath, ip: clientIp });
         res.writeHead(403);
         res.end('Forbidden');
         return;
@@ -85,6 +134,7 @@ const server = http.createServer(async (req, res) => {
                 res.writeHead(404);
                 res.end('File not found');
             } else {
+                logger.error('Static file error', { path: filePath, error: err.message });
                 res.writeHead(500);
                 res.end('Server error');
             }
@@ -98,10 +148,15 @@ const server = http.createServer(async (req, res) => {
 
 function proxyVideo(videoUrl, clientReq, clientRes) {
     return new Promise((resolve, reject) => {
-        const parsedUrl = url.parse(videoUrl);
+        let parsedUrl;
+        try {
+            parsedUrl = new URL(videoUrl);
+        } catch (e) {
+            return reject(new Error('Invalid URL'));
+        }
+
         const protocol = parsedUrl.protocol === 'https:' ? https : http;
         
-        // Forward Range header for seeking support
         const headers = {
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
             'Accept': '*/*',
@@ -110,113 +165,67 @@ function proxyVideo(videoUrl, clientReq, clientRes) {
             'Referer': `${parsedUrl.protocol}//${parsedUrl.hostname}/`
         };
         
-        // Forward Range header for seeking
         if (clientReq.headers.range) {
             headers['Range'] = clientReq.headers.range;
-            console.log(`📍 Range: ${clientReq.headers.range}`);
         }
         
         const options = {
             hostname: parsedUrl.hostname,
             port: parsedUrl.port || (parsedUrl.protocol === 'https:' ? 443 : 80),
-            path: parsedUrl.path,
-            method: clientReq.method || 'GET',
+            path: parsedUrl.pathname + parsedUrl.search,
+            method: 'GET',
             headers: headers,
             timeout: 30000
         };
         
         const proxyReq = protocol.request(options, (proxyRes) => {
-            console.log(`📥 Response: ${proxyRes.statusCode}`);
-            
             // Handle redirects
             if (proxyRes.statusCode >= 300 && proxyRes.statusCode < 400 && proxyRes.headers.location) {
                 let redirectUrl = proxyRes.headers.location;
-                // Handle relative redirects
                 if (redirectUrl.startsWith('/')) {
                     redirectUrl = `${parsedUrl.protocol}//${parsedUrl.hostname}${redirectUrl}`;
                 }
-                console.log(`🔄 Redirect: ${redirectUrl}`);
-                proxyVideo(redirectUrl, clientReq, clientRes)
-                    .then(resolve)
-                    .catch(reject);
+                logger.info(`Following redirect`, { from: videoUrl, to: redirectUrl });
+                proxyVideo(redirectUrl, clientReq, clientRes).then(resolve).catch(reject);
                 return;
             }
             
-            // Forward response headers
             const responseHeaders = {
                 'Content-Type': proxyRes.headers['content-type'] || 'video/mp4',
                 'Accept-Ranges': 'bytes',
                 'Cache-Control': 'no-cache'
             };
             
-            if (proxyRes.headers['content-length']) {
-                responseHeaders['Content-Length'] = proxyRes.headers['content-length'];
-            }
-            
-            if (proxyRes.headers['content-range']) {
-                responseHeaders['Content-Range'] = proxyRes.headers['content-range'];
-            }
-            
-            // Use appropriate status code
-            const statusCode = proxyRes.statusCode;
+            if (proxyRes.headers['content-length']) responseHeaders['Content-Length'] = proxyRes.headers['content-length'];
+            if (proxyRes.headers['content-range']) responseHeaders['Content-Range'] = proxyRes.headers['content-range'];
             
             if (!clientRes.headersSent) {
-                clientRes.writeHead(statusCode, responseHeaders);
+                clientRes.writeHead(proxyRes.statusCode, responseHeaders);
             }
             
-            // Pipe the video stream to client
             proxyRes.pipe(clientRes);
             
-            proxyRes.on('end', () => {
-                console.log('✅ Done');
-                resolve();
-            });
-            
+            proxyRes.on('end', resolve);
             proxyRes.on('error', (err) => {
-                console.error('Stream error:', err.message);
-                if (!clientRes.headersSent) {
-                    reject(err);
-                } else {
-                    resolve(); // Already streaming, just end
-                }
+                if (!clientRes.headersSent) reject(err);
+                else resolve();
             });
         });
         
         proxyReq.on('timeout', () => {
-            console.error('⏱️ Request timeout');
             proxyReq.destroy();
             reject(new Error('Request timeout'));
         });
         
-        proxyReq.on('error', (err) => {
-            console.error('Request error:', err.message);
-            reject(err);
-        });
+        proxyReq.on('error', reject);
         
-        // Handle client disconnect
-        clientReq.on('close', () => {
-            proxyReq.destroy();
-        });
-        
-        clientRes.on('close', () => {
-            proxyReq.destroy();
-        });
+        clientReq.on('close', () => proxyReq.destroy());
+        clientRes.on('close', () => proxyReq.destroy());
         
         proxyReq.end();
     });
 }
 
 server.listen(PORT, () => {
-    console.log(`
-╔════════════════════════════════════════════════════════╗
-║                                                        ║
-║   🎬 StreamFlow Proxy Server                          ║
-║                                                        ║
-║   Open:   http://localhost:${PORT}                       ║
-║   Proxy:  http://localhost:${PORT}/proxy?url=VIDEO_URL   ║
-║                                                        ║
-║   Press Ctrl+C to stop                                 ║
-║                                                        ║
-╚════════════════════════════════════════════════════════╝
-    `);
+    logger.info(`StreamFlow Proxy Server started on http://localhost:${PORT}`);
 });
