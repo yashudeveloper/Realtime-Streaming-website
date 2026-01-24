@@ -28,7 +28,8 @@ export class UIController {
         this.dom.progressTooltip.style.left = `${clampedPos * 100}%`;
     }
 
-    showLoading() {
+    showLoading(status = 'Buffering...') {
+        this.dom.loadingOverlay.querySelector('.loading-text').textContent = status;
         this.dom.loadingOverlay.classList.add('active');
     }
 
@@ -36,9 +37,9 @@ export class UIController {
         this.dom.loadingOverlay.classList.remove('active');
     }
 
-    showError(message = 'Unable to load video') {
+    showError(message = 'Unable to load video', detail = '') {
         this.hideLoading();
-        this.dom.errorText.textContent = message;
+        this.dom.errorText.innerHTML = `<strong>${message}</strong>${detail ? `<br><small>${detail}</small>` : ''}`;
         this.dom.errorOverlay.classList.add('active');
     }
 

@@ -157,11 +157,13 @@ export class StreamFlowPlayer {
         this.video.addEventListener('playing', () => {
             this.isPlaying = true;
             this.dom.playerContainer.classList.add('playing');
+            this.dom.playerContainer.classList.remove('paused');
             this.ui.hideLoading();
         });
         this.video.addEventListener('pause', () => {
             this.isPlaying = false;
             this.dom.playerContainer.classList.remove('playing');
+            this.dom.playerContainer.classList.add('paused');
         });
         this.video.addEventListener('timeupdate', () => {
             this.ui.updateProgress(this.video.currentTime, this.video.duration);
@@ -198,7 +200,7 @@ export class StreamFlowPlayer {
         this.currentUrl = url;
         this.ui.hideError();
         this.ui.showPlayerSection();
-        this.ui.showLoading();
+        this.ui.showLoading('Initializing stream...');
         
         if (url.includes('.m3u8')) this.media.loadHLS(url);
         else if (url.includes('.mpd')) this.media.loadDASH(url);
@@ -293,6 +295,37 @@ export class StreamFlowPlayer {
     }
 
     handleError(e) {
-        this.ui.showError('Video playback error occurred.');
+        const error = this.video.error;
+        let message = 'Playback Error';
+        let detail = 'An unexpected error occurred while trying to play the video.';
+        
+        if (error) {
+            switch (error.code) {
+                case MediaError.MEDIA_ERR_ABORTED:
+                    message = 'Playback Aborted';
+                    detail = 'The video playback was cancelled.';
+                    break;
+                case MediaError.MEDIA_ERR_NETWORK:
+                    message = 'Network Error';
+                    detail = 'Lost connection to the video server. Please check your internet.';
+                    break;
+                case MediaError.MEDIA_ERR_DECODE:
+                    message = 'Decoding Error';
+                    detail = 'The video format is not compatible with your browser.';
+                    break;
+                case MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED:
+                    const urlStr = this.currentUrl.toLowerCase();
+                    if (urlStr.includes('googleusercontent.com') || urlStr.includes('googlevideo.com')) {
+                        message = 'Expired Link';
+                        detail = 'Google video links expire after a few hours. Please get a fresh URL.';
+                    } else {
+                        message = 'Source Not Accessible';
+                        detail = 'The server blocked the request or the URL is invalid. Try turning on the proxy.';
+                    }
+                    break;
+            }
+        }
+        
+        this.ui.showError(message, detail);
     }
 }

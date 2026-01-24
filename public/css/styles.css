@@ -30,16 +30,20 @@
     --gradient-accent: linear-gradient(135deg, #00F5D4 0%, #7B2CBF 100%);
     --gradient-glow: radial-gradient(ellipse at center, rgba(0, 245, 212, 0.15) 0%, transparent 70%);
     
-    /* Spacing */
-    --radius-sm: 6px;
-    --radius-md: 10px;
-    --radius-lg: 16px;
-    --radius-xl: 24px;
+    /* Spacing & Sizing */
+    --p-sm: clamp(8px, 1.5vw, 12px);
+    --p-md: clamp(16px, 3vw, 24px);
+    --p-lg: clamp(24px, 5vw, 40px);
+    
+    --radius-sm: 8px;
+    --radius-md: 14px;
+    --radius-lg: 20px;
+    --radius-xl: 32px;
     
     /* Transitions */
-    --transition-fast: 0.15s ease;
-    --transition-normal: 0.25s ease;
-    --transition-slow: 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+    --transition-fast: 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+    --transition-normal: 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+    --transition-slow: 0.6s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 /* Reset & Base */
@@ -252,9 +256,11 @@ body {
 }
 
 .subtitle {
-    font-size: 1.1rem;
+    font-size: clamp(0.95rem, 2vw, 1.15rem);
     color: var(--text-secondary);
-    margin-bottom: 40px;
+    margin-bottom: var(--p-lg);
+    max-width: 600px;
+    margin-inline: auto;
 }
 
 .url-input-wrapper {
@@ -273,7 +279,8 @@ body {
     border-color: var(--accent-primary);
     box-shadow: 
         0 0 0 4px rgba(0, 245, 212, 0.1),
-        0 20px 40px rgba(0, 0, 0, 0.3);
+        0 20px 60px rgba(0, 0, 0, 0.6);
+    transform: translateY(-2px);
 }
 
 .url-input-bg {
@@ -445,7 +452,8 @@ body {
     overflow: hidden;
     box-shadow: 
         0 0 0 1px rgba(255, 255, 255, 0.05),
-        0 40px 80px rgba(0, 0, 0, 0.5);
+        0 60px 100px rgba(0, 0, 0, 0.7);
+    transition: all var(--transition-slow);
 }
 
 .player-container.fullscreen {
@@ -615,7 +623,8 @@ body {
 }
 
 .player-container:hover .controls,
-.player-container.show-controls .controls {
+.player-container.show-controls .controls,
+.player-container.paused .controls {
     opacity: 1;
     transform: translateY(0);
 }
@@ -1490,6 +1499,16 @@ body {
     border-radius: 2px;
 }
 
+.ctrl-btn:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: var(--accent-primary);
+    transform: scale(1.1);
+}
+
+.ctrl-btn:active {
+    transform: scale(0.95);
+}
+
 .playlist-item {
     position: relative;
     display: flex;
@@ -1501,6 +1520,7 @@ body {
     transition: all var(--transition-normal);
     margin-bottom: 4px;
     border: 1px solid transparent;
+    animation: fadeIn 0.3s ease-out;
 }
 
 .playlist-item:hover {
@@ -1615,4 +1635,114 @@ body {
 @keyframes slideInRight {
     from { transform: translateX(100%); opacity: 0; }
     to { transform: translateX(0); opacity: 1; }
+}
+
+/* 📱 Responsive Design (Mobile First) */
+
+@media (max-width: 768px) {
+    .main-content {
+        padding: 16px;
+    }
+
+    .header {
+        padding: 16px 20px;
+    }
+
+    .header-stats {
+        gap: 12px;
+    }
+
+    .logo-text {
+        display: none; /* Hide text logo on small screens */
+    }
+
+    .url-input-wrapper {
+        flex-direction: column;
+        padding: 16px;
+        gap: 16px;
+    }
+
+    .url-input {
+        width: 100%;
+        padding: 12px;
+        text-align: center;
+    }
+
+    .play-btn {
+        width: 100%;
+        justify-content: center;
+    }
+
+    .add-to-queue-btn {
+        width: 100%;
+    }
+
+    .player-container {
+        border-radius: var(--radius-md);
+    }
+
+    .controls {
+        padding: 40px 16px 16px;
+    }
+
+    .controls-row {
+        flex-direction: column;
+        gap: 20px;
+    }
+
+    .controls-left, .controls-right {
+        width: 100%;
+        justify-content: space-between;
+    }
+
+    .volume-slider-wrapper {
+        display: none; /* Volume slider takes too much space on mobile */
+    }
+
+    .playlist-panel {
+        width: 100%;
+        right: -100%;
+    }
+
+    .playlist-item {
+        padding: 16px; /* Larger touch targets */
+    }
+
+    .big-play-btn {
+        width: 80px;
+        height: 80px;
+    }
+}
+
+@media (max-width: 480px) {
+    .title {
+        font-size: 2rem;
+    }
+
+    .time-display {
+        font-size: 0.75rem;
+    }
+
+    .ctrl-btn {
+        width: 36px;
+        height: 36px;
+    }
+
+    .stat-label {
+        font-size: 0.6rem;
+    }
+
+    .stat-value {
+        font-size: 0.75rem;
+    }
+}
+
+/* 🎥 Cinematic Entrance Animation */
+@keyframes entrance {
+    0% { opacity: 0; transform: scale(0.98); filter: blur(10px); }
+    100% { opacity: 1; transform: scale(1); filter: blur(0); }
+}
+
+.app-container {
+    animation: entrance 1s var(--transition-slow);
 }
