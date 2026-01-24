@@ -2,6 +2,7 @@ import { UIController } from './UIController.js';
 import { BufferManager } from './BufferManager.js';
 import { MediaEngine } from './MediaEngine.js';
 import { KeyboardShortcuts } from './KeyboardShortcuts.js';
+import { PlaylistManager } from './PlaylistManager.js';
 import { parseTimeInput } from './Utils.js';
 
 export class StreamFlowPlayer {
@@ -48,7 +49,15 @@ export class StreamFlowPlayer {
             bufferPercent: document.getElementById('bufferPercent'),
             networkSpeed: document.getElementById('networkSpeed'),
             shortcutsModal: document.getElementById('shortcutsModal'),
-            closeShortcuts: document.getElementById('closeShortcuts')
+            closeShortcuts: document.getElementById('closeShortcuts'),
+            playlistToggleBtn: document.getElementById('playlistToggleBtn'),
+            addToQueueBtn: document.getElementById('addToQueueBtn'),
+            playlistPanel: document.getElementById('playlistPanel'),
+            playlistItems: document.getElementById('playlistItems'),
+            queueCount: document.getElementById('queueCount'),
+            clearPlaylist: document.getElementById('clearPlaylist'),
+            prevBtn: document.getElementById('prevBtn'),
+            nextBtn: document.getElementById('nextBtn')
         };
 
         this.video = this.dom.video;
@@ -61,6 +70,7 @@ export class StreamFlowPlayer {
         this.buffer = new BufferManager(this);
         this.media = new MediaEngine(this);
         this.shortcuts = new KeyboardShortcuts(this);
+        this.playlist = new PlaylistManager();
 
         this.init();
     }
@@ -118,6 +128,12 @@ export class StreamFlowPlayer {
             });
         }
 
+        this.dom.nextBtn.addEventListener('click', () => this.playNext());
+        this.dom.prevBtn.addEventListener('click', () => this.playPrevious());
+        this.dom.playlistToggleBtn.addEventListener('click', () => this.ui.togglePlaylist());
+        this.dom.addToQueueBtn.addEventListener('click', () => this.addToPlaylist());
+        this.dom.clearPlaylist.addEventListener('click', () => this.playlist.clear());
+        
         document.addEventListener('click', () => this.dom.speedMenu.classList.remove('active'));
         this.dom.closeShortcuts.addEventListener('click', () => this.dom.shortcutsModal.classList.remove('active'));
         this.dom.playerContainer.addEventListener('mousemove', () => this.ui.showControls());
@@ -154,6 +170,25 @@ export class StreamFlowPlayer {
         this.video.addEventListener('progress', () => this.buffer.updateVisualBar(this.video.duration, this.video.currentTime));
         this.video.addEventListener('error', (e) => this.handleError(e));
         this.video.addEventListener('volumechange', () => this.ui.updateVolumeUI(this.video.volume, this.video.muted));
+        
+        this.video.addEventListener('ended', () => {
+            console.log('Video ended. Checking for next track...');
+            this.playNext();
+        });
+
+        // Playlist events
+        this.playlist.onQueueUpdate = (queue) => {
+            this.ui.renderPlaylist(queue, this.playlist.currentIndex);
+        };
+
+        this.playlist.onTrackChange = (track, index) => {
+            this.dom.urlInput.value = track.url;
+            this.loadVideo();
+            this.ui.renderPlaylist(this.playlist.getQueue(), index);
+        };
+
+        // Initial render
+        this.ui.renderPlaylist(this.playlist.getQueue(), this.playlist.currentIndex);
     }
 
     loadVideo() {
@@ -228,6 +263,33 @@ export class StreamFlowPlayer {
     async togglePiP() {
         if (document.pictureInPictureElement) document.exitPictureInPicture();
         else this.video.requestPictureInPicture();
+    }
+
+    // Playlist Methods
+    addToPlaylist() {
+        const url = this.dom.urlInput.value.trim();
+        if (!url) return;
+        
+        // Use a generic title or extract from URL
+        let title = 'Direct Stream';
+        try {
+            const parsed = new URL(url);
+            title = parsed.pathname.split('/').pop() || parsed.hostname;
+        } catch (e) {}
+        
+        this.playlist.add(url, title);
+    }
+
+    playNext() {
+        const track = this.playlist.next();
+        if (!track) {
+            this.isPlaying = false;
+            this.dom.playerContainer.classList.remove('playing');
+        }
+    }
+
+    playPrevious() {
+        this.playlist.previous();
     }
 
     handleError(e) {

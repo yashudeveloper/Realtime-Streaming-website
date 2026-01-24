@@ -43,6 +43,11 @@
                     <span class="stat-label">Speed</span>
                     <span class="stat-value" id="networkSpeed">—</span>
                 </div>
+                <button class="playlist-toggle-btn" id="playlistToggleBtn" title="Queue (Q)">
+                    <svg viewBox="0 0 24 24" fill="none">
+                        <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                    </svg>
+                </button>
             </div>
         </header>
 
@@ -69,6 +74,11 @@
                                 <path d="M8 5.14v13.72a1 1 0 001.5.86l11-6.86a1 1 0 000-1.72l-11-6.86a1 1 0 00-1.5.86z" fill="currentColor"/>
                             </svg>
                             <span>Stream</span>
+                        </button>
+                        <button class="add-to-queue-btn" id="addToQueueBtn" title="Add to Queue">
+                            <svg viewBox="0 0 24 24" fill="none">
+                                <path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                            </svg>
                         </button>
                     </div>
                     
@@ -152,6 +162,13 @@
                                     </svg>
                                 </button>
 
+                                <!-- Previous Track -->
+                                <button class="ctrl-btn" id="prevBtn" title="Previous Track (N)">
+                                    <svg viewBox="0 0 24 24" fill="none">
+                                        <path d="M19 20L9 12l10-8v16zM5 19V5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                    </svg>
+                                </button>
+
                                 <!-- Skip Backward -->
                                 <button class="ctrl-btn" id="skipBackBtn" title="Back 10s (←)">
                                     <svg viewBox="0 0 24 24" fill="none">
@@ -165,6 +182,13 @@
                                     <svg viewBox="0 0 24 24" fill="none">
                                         <path d="M11.5 8V4L18 9l-6.5 5v-4C8 10 5 12.9 5 16.5S8 23 11.5 23 18 20.1 18 16.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
                                         <text x="9" y="16" font-size="6" fill="currentColor" font-family="sans-serif">10</text>
+                                    </svg>
+                                </button>
+
+                                <!-- Next Track -->
+                                <button class="ctrl-btn" id="nextBtn" title="Next Track (B)">
+                                    <svg viewBox="0 0 24 24" fill="none">
+                                        <path d="M5 4l10 8-10 8V4zM19 5v14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
                                     </svg>
                                 </button>
 
@@ -281,6 +305,23 @@
                     <span>New Video</span>
                 </button>
             </section>
+
+            <!-- Playlist Panel -->
+            <aside class="playlist-panel" id="playlistPanel">
+                <div class="playlist-header">
+                    <h2>Up Next</h2>
+                    <span class="queue-count" id="queueCount">0 items</span>
+                </div>
+                <div class="playlist-items" id="playlistItems">
+                    <!-- Items added dynamically -->
+                    <div class="empty-playlist">
+                        <p>Your queue is empty</p>
+                    </div>
+                </div>
+                <div class="playlist-footer">
+                    <button class="clear-playlist" id="clearPlaylist">Clear Queue</button>
+                </div>
+            </aside>
         </main>
 
         <!-- Keyboard Shortcuts Modal -->
@@ -292,6 +333,9 @@
                     <div class="shortcut"><kbd>F</kbd><span>Fullscreen</span></div>
                     <div class="shortcut"><kbd>M</kbd><span>Mute</span></div>
                     <div class="shortcut"><kbd>P</kbd><span>Picture in Picture</span></div>
+                    <div class="shortcut"><kbd>Q</kbd><span>Queue Panel</span></div>
+                    <div class="shortcut"><kbd>N</kbd><span>Next Track</span></div>
+                    <div class="shortcut"><kbd>B</kbd><span>Back Track</span></div>
                     <div class="shortcut"><kbd>←</kbd><span>Back 10s</span></div>
                     <div class="shortcut"><kbd>→</kbd><span>Forward 10s</span></div>
                     <div class="shortcut"><kbd>↑</kbd><span>Volume Up</span></div>

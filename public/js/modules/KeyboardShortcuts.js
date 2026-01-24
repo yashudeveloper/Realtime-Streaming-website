@@ -36,6 +36,18 @@ export class KeyboardShortcuts {
                 e.preventDefault();
                 this.player.skip(10);
                 break;
+            case 'n':
+                e.preventDefault();
+                this.player.playNext();
+                break;
+            case 'b':
+                e.preventDefault();
+                this.player.playPrevious();
+                break;
+            case 'q':
+                e.preventDefault();
+                this.player.ui.togglePlaylist();
+                break;
             case 'arrowup':
                 e.preventDefault();
                 this.player.setVolume(Math.min(1, this.player.video.volume + 0.1));

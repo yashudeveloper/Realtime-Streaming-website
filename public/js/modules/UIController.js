@@ -124,6 +124,56 @@ export class UIController {
         this.dom.timeDisplay.style.display = '';
     }
 
+    togglePlaylist() {
+        this.dom.playlistPanel.classList.toggle('active');
+        this.dom.playlistToggleBtn.classList.toggle('active');
+    }
+
+    renderPlaylist(queue, currentIndex) {
+        this.dom.queueCount.textContent = `${queue.length} item${queue.length !== 1 ? 's' : ''}`;
+        
+        if (queue.length === 0) {
+            this.dom.playlistItems.innerHTML = `
+                <div class="empty-playlist">
+                    <p>Your queue is empty</p>
+                </div>
+            `;
+            return;
+        }
+
+        this.dom.playlistItems.innerHTML = queue.map((item, index) => `
+            <div class="playlist-item ${index === currentIndex ? 'active' : ''}" data-index="${index}">
+                <div class="item-index">${index + 1}</div>
+                <div class="item-info">
+                    <div class="item-title">${item.title}</div>
+                    <div class="item-url">${item.url}</div>
+                </div>
+                <button class="remove-item" data-index="${index}" title="Remove from queue">
+                    <svg viewBox="0 0 24 24" fill="none">
+                        <path d="M18 6L6 18M6 6l12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                    </svg>
+                </button>
+            </div>
+        `).join('');
+
+        // Bind remove buttons
+        this.dom.playlistItems.querySelectorAll('.remove-item').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const index = parseInt(btn.dataset.index);
+                this.player.playlist.remove(index);
+            });
+        });
+
+        // Bind click on items to jump
+        this.dom.playlistItems.querySelectorAll('.playlist-item').forEach(item => {
+            item.addEventListener('click', () => {
+                const index = parseInt(item.dataset.index);
+                this.player.playlist.jumpTo(index);
+            });
+        });
+    }
+
     showRangeWarning() {
         const warning = document.createElement('div');
         warning.className = 'range-warning';
