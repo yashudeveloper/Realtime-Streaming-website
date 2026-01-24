@@ -1737,6 +1737,82 @@ body {
     }
 }
 
+/* Quality Menu */
+.quality-container {
+    position: relative;
+}
+
+.quality-menu {
+    position: absolute;
+    bottom: 100%;
+    right: 0;
+    margin-bottom: 12px;
+    background: rgba(13, 13, 20, 0.9);
+    backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: var(--radius-md);
+    padding: 8px;
+    display: none;
+    flex-direction: column;
+    min-width: 100px;
+    z-index: 30;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+}
+
+.quality-menu.active {
+    display: flex;
+}
+
+.quality-option {
+    padding: 8px 16px;
+    background: transparent;
+    border: none;
+    color: var(--text-secondary);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.85rem;
+    cursor: pointer;
+    text-align: left;
+    border-radius: var(--radius-sm);
+    transition: all var(--transition-fast);
+}
+
+.quality-option:hover {
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text-primary);
+}
+
+.quality-option.active {
+    color: var(--accent-primary);
+    background: rgba(0, 245, 212, 0.08);
+}
+
+/* Install Button */
+.install-btn {
+    display: none;
+    align-items: center;
+    gap: 8px;
+    padding: 0 16px;
+    height: 42px;
+    background: var(--gradient-accent);
+    border: none;
+    border-radius: var(--radius-sm);
+    color: var(--bg-deep);
+    font-weight: 600;
+    cursor: pointer;
+    transition: all var(--transition-normal);
+    box-shadow: 0 0 20px rgba(0, 245, 212, 0.3);
+}
+
+.install-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 5px 25px rgba(0, 245, 212, 0.5);
+}
+
+.install-btn svg {
+    width: 18px;
+    height: 18px;
+}
+
 /* 🎥 Cinematic Entrance Animation */
 @keyframes entrance {
     0% { opacity: 0; transform: scale(0.98); filter: blur(10px); }

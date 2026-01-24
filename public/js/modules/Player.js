@@ -3,7 +3,9 @@ import { BufferManager } from './BufferManager.js';
 import { MediaEngine } from './MediaEngine.js';
 import { KeyboardShortcuts } from './KeyboardShortcuts.js';
 import { PlaylistManager } from './PlaylistManager.js';
+import { SettingsManager } from './SettingsManager.js';
 import { parseTimeInput } from './Utils.js';
+import { getInstallPrompt, clearInstallPrompt } from '../main.js';
 
 export class StreamFlowPlayer {
     constructor() {
@@ -57,7 +59,12 @@ export class StreamFlowPlayer {
             queueCount: document.getElementById('queueCount'),
             clearPlaylist: document.getElementById('clearPlaylist'),
             prevBtn: document.getElementById('prevBtn'),
-            nextBtn: document.getElementById('nextBtn')
+            nextBtn: document.getElementById('nextBtn'),
+            qualityBtn: document.getElementById('qualityBtn'),
+            qualityValue: document.getElementById('qualityValue'),
+            qualityMenu: document.getElementById('qualityMenu'),
+            qualityContainer: document.querySelector('.quality-container'),
+            installBtn: document.getElementById('installBtn')
         };
 
         this.video = this.dom.video;
@@ -71,6 +78,7 @@ export class StreamFlowPlayer {
         this.media = new MediaEngine(this);
         this.shortcuts = new KeyboardShortcuts(this);
         this.playlist = new PlaylistManager();
+        this.settings = new SettingsManager();
 
         this.init();
     }
@@ -78,7 +86,19 @@ export class StreamFlowPlayer {
     init() {
         this.bindEvents();
         this.setupVideoEvents();
-        this.ui.updateVolumeUI(this.video.volume, this.video.muted);
+        
+        // Apply saved settings
+        const volume = this.settings.get('volume');
+        const isMuted = this.settings.get('isMuted');
+        const playbackRate = this.settings.get('playbackRate');
+        
+        this.video.volume = volume;
+        this.video.muted = isMuted;
+        this.video.playbackRate = playbackRate;
+        
+        this.ui.updateVolumeUI(volume, isMuted);
+        this.dom.speedValue.textContent = `${playbackRate}x`;
+        
         this.dom.urlInput.focus();
 
         const params = new URLSearchParams(window.location.search);
@@ -131,9 +151,27 @@ export class StreamFlowPlayer {
         this.dom.nextBtn.addEventListener('click', () => this.playNext());
         this.dom.prevBtn.addEventListener('click', () => this.playPrevious());
         this.dom.playlistToggleBtn.addEventListener('click', () => this.ui.togglePlaylist());
+        this.dom.qualityBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.ui.toggleQuality();
+        });
         this.dom.addToQueueBtn.addEventListener('click', () => this.addToPlaylist());
         this.dom.clearPlaylist.addEventListener('click', () => this.playlist.clear());
         
+        if (this.dom.installBtn) {
+            this.dom.installBtn.addEventListener('click', async () => {
+                const prompt = getInstallPrompt();
+                if (prompt) {
+                    prompt.prompt();
+                    const { outcome } = await prompt.userChoice;
+                    if (outcome === 'accepted') {
+                        this.dom.installBtn.style.display = 'none';
+                        clearInstallPrompt();
+                    }
+                }
+            });
+        }
+
         document.addEventListener('click', () => this.dom.speedMenu.classList.remove('active'));
         this.dom.closeShortcuts.addEventListener('click', () => this.dom.shortcutsModal.classList.remove('active'));
         this.dom.playerContainer.addEventListener('mousemove', () => this.ui.showControls());
@@ -240,16 +278,19 @@ export class StreamFlowPlayer {
 
     toggleMute() {
         this.video.muted = !this.video.muted;
+        this.settings.save({ isMuted: this.video.muted });
     }
 
     setVolume(val) {
         this.video.volume = val;
         this.video.muted = val == 0;
+        this.settings.save({ volume: val, isMuted: this.video.muted });
     }
 
     setPlaybackSpeed(speed) {
         this.video.playbackRate = speed;
         this.dom.speedValue.textContent = `${speed}x`;
+        this.settings.save({ playbackRate: speed });
     }
 
     toggleFullscreen() {
@@ -292,6 +333,19 @@ export class StreamFlowPlayer {
 
     playPrevious() {
         this.playlist.previous();
+    }
+
+    // Quality Selection Methods
+    onQualityLevelsAvailable(levels) {
+        this.availableQualities = levels;
+        this.ui.renderQualityMenu(levels, -1); // Default to Auto
+    }
+
+    setQuality(index) {
+        this.media.setQuality(index);
+        const label = index === -1 ? 'Auto' : this.availableQualities.find(q => q.index === index)?.label || 'Auto';
+        this.dom.qualityValue.textContent = label;
+        this.ui.renderQualityMenu(this.availableQualities, index);
     }
 
     handleError(e) {

@@ -130,6 +130,35 @@ export class UIController {
         this.dom.playlistToggleBtn.classList.toggle('active');
     }
 
+    toggleQuality() {
+        this.dom.qualityMenu.classList.toggle('active');
+    }
+
+    renderQualityMenu(levels, currentLevelIndex) {
+        if (!levels || levels.length === 0) {
+            this.dom.qualityContainer.style.display = 'none';
+            return;
+        }
+
+        this.dom.qualityContainer.style.display = 'block';
+        
+        const autoOption = `<button class="quality-option ${currentLevelIndex === -1 ? 'active' : ''}" data-index="-1">Auto</button>`;
+        
+        this.dom.qualityMenu.innerHTML = autoOption + levels.map(level => `
+            <button class="quality-option ${level.index === currentLevelIndex ? 'active' : ''}" data-index="${level.index}">
+                ${level.label}
+            </button>
+        `).reverse().join('');
+
+        this.dom.qualityMenu.querySelectorAll('.quality-option').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const index = parseInt(btn.dataset.index);
+                this.player.setQuality(index);
+                this.dom.qualityMenu.classList.remove('active');
+            });
+        });
+    }
+
     renderPlaylist(queue, currentIndex) {
         this.dom.queueCount.textContent = `${queue.length} item${queue.length !== 1 ? 's' : ''}`;
         

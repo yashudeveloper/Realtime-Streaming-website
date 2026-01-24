@@ -7,6 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="manifest" href="/manifest.json">
     <link rel="stylesheet" href="css/styles.css">
     
     <!-- Video Engine Libraries -->
@@ -43,6 +44,12 @@
                     <span class="stat-label">Speed</span>
                     <span class="stat-value" id="networkSpeed">—</span>
                 </div>
+                <button class="install-btn" id="installBtn" style="display: none;" title="Install App">
+                    <svg viewBox="0 0 24 24" fill="none">
+                        <path d="M12 15V3m0 12l-4-4m4 4l4-4M2 17l.621 2.485A2 2 0 004.561 21h14.878a2 2 0 001.94-1.515L22 17" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                    <span>Install</span>
+                </button>
                 <button class="playlist-toggle-btn" id="playlistToggleBtn" title="Queue (Q)">
                     <svg viewBox="0 0 24 24" fill="none">
                         <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
@@ -272,6 +279,16 @@
                                         <rect x="11" y="10" width="9" height="6" rx="1" fill="currentColor"/>
                                     </svg>
                                 </button>
+
+                                <!-- Quality Selection -->
+                                <div class="quality-container">
+                                    <button class="ctrl-btn" id="qualityBtn" title="Quality">
+                                        <span id="qualityValue">Auto</span>
+                                    </button>
+                                    <div class="quality-menu" id="qualityMenu">
+                                        <!-- Levels added dynamically -->
+                                    </div>
+                                </div>
 
                                 <!-- Fullscreen -->
                                 <button class="ctrl-btn" id="fullscreenBtn" title="Fullscreen (F)">
