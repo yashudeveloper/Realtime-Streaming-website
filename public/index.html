@@ -7,7 +7,11 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="css/styles.css">
+    
+    <!-- Video Engine Libraries -->
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dashjs@latest/dist/dash.all.min.js"></script>
 </head>
 <body>
     <div class="app-container">
@@ -74,7 +78,7 @@
                             <input type="checkbox" id="useProxy">
                             <span class="proxy-slider"></span>
                         </label>
-                        <span class="proxy-label">Use Local Proxy (requires server.js running)</span>
+                        <span class="proxy-label">Use Local Proxy (highly recommended)</span>
                     </div>
                     
                     <div class="supported-formats">
@@ -303,7 +307,6 @@
         </div>
     </div>
 
-    <script src="player.js"></script>
+    <script type="module" src="js/main.js"></script>
 </body>
 </html>
-
