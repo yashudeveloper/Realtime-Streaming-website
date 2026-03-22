@@ -6,6 +6,11 @@
 class StreamFlowPlayer {
     constructor() {
         // DOM Elements
+        this.logoBtn = document.getElementById('logoBtn');
+        this.sidebarOverlay = document.getElementById('sidebarOverlay');
+        this.sidebar = document.getElementById('sidebar');
+        this.closeSidebarBtn = document.getElementById('closeSidebarBtn');
+
         this.urlSection = document.getElementById('urlSection');
         this.playerSection = document.getElementById('playerSection');
         this.playerContainer = document.getElementById('playerContainer');
@@ -33,6 +38,21 @@ class StreamFlowPlayer {
         this.volumeFill = document.getElementById('volumeFill');
         this.fullscreenBtn = document.getElementById('fullscreenBtn');
         this.pipBtn = document.getElementById('pipBtn');
+
+        // Audio Track Selection
+        this.audioContainer = document.getElementById('audioContainer');
+        this.audioBtn = document.getElementById('audioBtn');
+        this.audioMenu = document.getElementById('audioMenu');
+
+        // Settings Controls
+        this.settingsContainer = document.getElementById('settingsContainer');
+        this.settingsBtn = document.getElementById('settingsBtn');
+        this.settingsMenu = document.getElementById('settingsMenu');
+        this.aspectRatioOption = document.getElementById('aspectRatioOption');
+        this.aspectRatioValue = document.getElementById('aspectRatioValue');
+        this.loopToggle = document.getElementById('loopToggle');
+        this.loopOption = document.getElementById('loopOption');
+
         this.speedBtn = document.getElementById('speedBtn');
         this.speedMenu = document.getElementById('speedMenu');
         this.speedValue = document.getElementById('speedValue');
@@ -72,6 +92,10 @@ class StreamFlowPlayer {
         this.loadStartTime = 0;
         this.bytesLoaded = 0;
         
+        // Settings State
+        this.aspectRatios = ['Fit', 'Fill', 'Cover'];
+        this.currentAspectRatioIdx = 0;
+
         // Buffer Management
         this.bufferCheckInterval = null;
         this.targetBufferAhead = 60; // seconds to buffer ahead
@@ -92,6 +116,16 @@ class StreamFlowPlayer {
         this.init();
     }
     
+    openSidebar() {
+        this.sidebar.classList.add('active');
+        this.sidebarOverlay.classList.add('active');
+    }
+
+    closeSidebar() {
+        this.sidebar.classList.remove('active');
+        this.sidebarOverlay.classList.remove('active');
+    }
+
     init() {
         this.bindEvents();
         this.setupVideoEvents();
@@ -110,6 +144,13 @@ class StreamFlowPlayer {
     }
     
     bindEvents() {
+        // Sidebar
+        if (this.logoBtn && this.sidebar && this.sidebarOverlay && this.closeSidebarBtn) {
+            this.logoBtn.addEventListener('click', () => this.openSidebar());
+            this.closeSidebarBtn.addEventListener('click', () => this.closeSidebar());
+            this.sidebarOverlay.addEventListener('click', () => this.closeSidebar());
+        }
+
         // URL Input
         this.loadBtn.addEventListener('click', () => this.loadVideo());
         this.urlInput.addEventListener('keypress', (e) => {
@@ -164,10 +205,45 @@ class StreamFlowPlayer {
             setTimeout(() => this.hideTimeInput(), 200);
         });
         
+        // Audio Track Menu
+        if (this.audioBtn) {
+            this.audioBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (this.audioMenu) this.audioMenu.classList.toggle('active');
+                if (this.speedMenu) this.speedMenu.classList.remove('active');
+                if (this.settingsMenu) this.settingsMenu.classList.remove('active');
+            });
+        }
+
+        // Settings Menu
+        this.settingsBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.settingsMenu.classList.toggle('active');
+            if (this.audioMenu) this.audioMenu.classList.remove('active');
+            if (this.speedMenu) this.speedMenu.classList.remove('active');
+        });
+
+        this.aspectRatioOption.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.cycleAspectRatio();
+        });
+
+        this.loopOption.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.loopToggle.checked = !this.loopToggle.checked;
+            this.video.loop = this.loopToggle.checked;
+        });
+
+        this.loopToggle.addEventListener('change', (e) => {
+            this.video.loop = e.target.checked;
+        });
+
         // Speed Menu
         this.speedBtn.addEventListener('click', (e) => {
             e.stopPropagation();
             this.speedMenu.classList.toggle('active');
+            if (this.audioMenu) this.audioMenu.classList.remove('active');
+            if (this.settingsMenu) this.settingsMenu.classList.remove('active');
         });
         
         document.querySelectorAll('.speed-option').forEach(option => {
@@ -207,9 +283,11 @@ class StreamFlowPlayer {
             });
         }
         
-        // Close speed menu when clicking outside
+        // Close menus when clicking outside
         document.addEventListener('click', () => {
             this.speedMenu.classList.remove('active');
+            if (this.audioMenu) this.audioMenu.classList.remove('active');
+            if (this.settingsMenu) this.settingsMenu.classList.remove('active');
         });
         
         // Shortcuts Modal
@@ -258,9 +336,19 @@ class StreamFlowPlayer {
             // Initialize speed status
             this.updateSpeedStatus();
             
+            // Check for audio tracks
+            this.updateAudioTracks();
+
             console.log(`Video loaded: ${this.formatTime(this.video.duration)} duration`);
         });
         
+        // Also listen for audio tracks changes (Safari/HLS)
+        if (this.video.audioTracks) {
+            this.video.audioTracks.addEventListener('addtrack', () => this.updateAudioTracks());
+            this.video.audioTracks.addEventListener('removetrack', () => this.updateAudioTracks());
+            this.video.audioTracks.addEventListener('change', () => this.updateAudioTracks());
+        }
+
         this.video.addEventListener('canplay', () => {
             this.hideLoading();
             this.playOverlay.classList.remove('hidden');
@@ -326,12 +414,20 @@ class StreamFlowPlayer {
             return;
         }
         
+        // Store original for display
+        this.originalUrl = url.trim();
+
+        // Handle common file locker URLs gracefully
+        if (url.includes('hubdrive.space/') || url.includes('mega.nz/')) {
+            alert("Note: It looks like you're trying to stream from a file locker site (like Mega or HubDrive). This player requires a DIRECT video link (e.g. ending in .mp4, .mkv). A link to a webpage or an encrypted download link will not work. You may need to generate a direct download link first.");
+        }
+
         // Check if proxy should be used
         const useProxy = this.useProxyCheckbox && this.useProxyCheckbox.checked;
         if (useProxy) {
-            // Use local proxy server (run server.js with node)
-            url = `http://localhost:4000/proxy?url=${encodeURIComponent(url)}`;
-            console.log('🔄 Using local proxy server for URL');
+            // Use proxy to bypass CORS (works via Cloudflare Pages Function or local server.js)
+            url = `/proxy?url=${encodeURIComponent(url)}`;
+            console.log('🔄 Using proxy server for URL');
         }
         
         this.currentUrl = url;
@@ -989,10 +1085,28 @@ class StreamFlowPlayer {
         }, 2500);
     }
     
+    cycleAspectRatio() {
+        this.currentAspectRatioIdx = (this.currentAspectRatioIdx + 1) % this.aspectRatios.length;
+        const newAspect = this.aspectRatios[this.currentAspectRatioIdx];
+        this.aspectRatioValue.textContent = newAspect;
+
+        switch(newAspect) {
+            case 'Fit':
+                this.video.style.objectFit = 'contain';
+                break;
+            case 'Fill':
+                this.video.style.objectFit = 'fill';
+                break;
+            case 'Cover':
+                this.video.style.objectFit = 'cover';
+                break;
+        }
+    }
+
     toggleFullscreen() {
         if (!document.fullscreenElement && !document.webkitFullscreenElement) {
             if (this.playerContainer.requestFullscreen) {
-                this.playerContainer.requestFullscreen();
+                this.playerContainer.requestFullscreen().catch(err => console.error("Error attempting to enable full-screen mode:", err.message));
             } else if (this.playerContainer.webkitRequestFullscreen) {
                 this.playerContainer.webkitRequestFullscreen();
             }
@@ -1008,6 +1122,18 @@ class StreamFlowPlayer {
     onFullscreenChange() {
         this.isFullscreen = !!(document.fullscreenElement || document.webkitFullscreenElement);
         this.playerContainer.classList.toggle('fullscreen', this.isFullscreen);
+
+        // Attempt to lock/unlock landscape orientation on mobile devices
+        if (this.isFullscreen && screen.orientation && screen.orientation.lock) {
+            // Lock to landscape when entering fullscreen
+            screen.orientation.lock('landscape').catch((error) => {
+                // Ignore error if not supported or not allowed (e.g. desktop)
+                console.log('Orientation lock not supported/allowed:', error);
+            });
+        } else if (!this.isFullscreen && screen.orientation && screen.orientation.unlock) {
+            // Unlock orientation when exiting fullscreen
+            screen.orientation.unlock();
+        }
     }
     
     async togglePiP() {
@@ -1127,6 +1253,49 @@ class StreamFlowPlayer {
         this.errorOverlay.classList.remove('active');
     }
     
+    updateAudioTracks() {
+        if (!this.audioContainer || !this.audioMenu) return;
+
+        const tracks = this.video.audioTracks;
+        if (!tracks || tracks.length <= 1) {
+            // Hide button if 0 or 1 track (no switching possible)
+            this.audioContainer.style.display = 'none';
+            return;
+        }
+
+        // Show button if multiple tracks exist
+        this.audioContainer.style.display = 'block';
+
+        // Populate menu
+        this.audioMenu.innerHTML = '';
+
+        for (let i = 0; i < tracks.length; i++) {
+            const track = tracks[i];
+            const btn = document.createElement('button');
+            btn.className = 'audio-track-option' + (track.enabled ? ' active' : '');
+
+            // Build a descriptive label
+            let label = track.label || track.language || `Track ${i + 1}`;
+            if (track.kind && track.kind !== 'main') {
+                label += ` (${track.kind})`;
+            }
+            btn.textContent = label;
+
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                // Disable all tracks, then enable the selected one
+                for (let j = 0; j < tracks.length; j++) {
+                    tracks[j].enabled = false;
+                }
+                track.enabled = true;
+                this.updateAudioTracks(); // Re-render menu to update active state
+                this.audioMenu.classList.remove('active');
+            });
+
+            this.audioMenu.appendChild(btn);
+        }
+    }
+
     handleError(e) {
         const error = this.video.error;
         let message = 'Unable to load video';
