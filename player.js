@@ -88,6 +88,10 @@ class StreamFlowPlayer {
         // Range request support detection
         this.supportsRangeRequests = null; // null = unknown, true/false after check
         this.rangeRequestChecked = false;
+
+        // YouTube IFrame player state
+        this.youtubePlayer = null;
+        this.isYouTubeMode = false;
         
         this.init();
     }
@@ -319,13 +323,44 @@ class StreamFlowPlayer {
         this.video.addEventListener('volumechange', () => this.updateVolumeUI());
     }
     
+    /**
+     * Extracts the YouTube video ID from any standard YouTube URL format.
+     * Supports: youtu.be/ID, youtube.com/watch?v=ID, youtube.com/embed/ID,
+     *           youtube.com/shorts/ID, m.youtube.com/watch?v=ID
+     * Returns null if the URL is not a YouTube link.
+     */
+    extractYouTubeId(url) {
+        try {
+            const patterns = [
+                /(?:youtube\.com\/watch\?(?:.*&)?v=|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/shorts\/)([a-zA-Z0-9_-]{11})/,
+                /youtube\.com\/v\/([a-zA-Z0-9_-]{11})/
+            ];
+            for (const pattern of patterns) {
+                const match = url.match(pattern);
+                if (match) return match[1];
+            }
+        } catch (_) {}
+        return null;
+    }
+
     loadVideo() {
         let url = this.urlInput.value.trim();
         if (!url) {
             this.urlInput.focus();
             return;
         }
-        
+
+        this.originalUrl = url;
+
+        // --- YouTube detection (must happen BEFORE proxy wrapping) ---
+        const youtubeId = this.extractYouTubeId(url);
+        if (youtubeId) {
+            this.hideError();
+            this.showPlayerSection();
+            this.loadYouTube(youtubeId);
+            return;
+        }
+
         // Check if proxy should be used
         const useProxy = this.useProxyCheckbox && this.useProxyCheckbox.checked;
         if (useProxy) {
@@ -335,7 +370,6 @@ class StreamFlowPlayer {
         }
         
         this.currentUrl = url;
-        this.originalUrl = this.urlInput.value.trim(); // Store original for display
         this.hideError();
         this.showPlayerSection();
         this.showLoading();
@@ -365,6 +399,127 @@ class StreamFlowPlayer {
         const newUrl = new URL(window.location.href);
         newUrl.searchParams.set('url', encodeURIComponent(url));
         window.history.replaceState({}, '', newUrl);
+    }
+
+    // ─── YouTube IFrame Player ────────────────────────────────────────────────
+
+    /**
+     * Loads a YouTube video using the official IFrame Player API.
+     * Hides the native <video> element and all custom controls, then renders
+     * the YouTube embed (which has its own full-featured controls) inside the
+     * player container.  The native controls are restored when the user goes
+     * back to the URL input screen.
+     */
+    loadYouTube(videoId) {
+        console.log(`▶ Loading YouTube video: ${videoId}`);
+        this.isYouTubeMode = true;
+
+        // Hide the native video element and custom controls
+        this.video.style.display = 'none';
+        this.controls.style.display = 'none';
+        this.playOverlay.style.display = 'none';
+        this.bufferIndicator.style.display = 'none';
+
+        // Show a loading state while the IFrame API boots
+        this.showLoading();
+
+        // Remove any existing YouTube iframe container
+        const existingContainer = document.getElementById('youtubeContainer');
+        if (existingContainer) existingContainer.remove();
+
+        // Create the div that YouTube IFrame API will replace with an <iframe>
+        const ytContainer = document.createElement('div');
+        ytContainer.id = 'youtubeContainer';
+        ytContainer.style.cssText = `
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            background: #000;
+            z-index: 1;
+        `;
+        this.playerContainer.appendChild(ytContainer);
+
+        const initPlayer = () => {
+            this.hideLoading();
+            // Destroy any previous YT.Player instance cleanly
+            if (this.youtubePlayer && typeof this.youtubePlayer.destroy === 'function') {
+                try { this.youtubePlayer.destroy(); } catch (_) {}
+                this.youtubePlayer = null;
+            }
+
+            this.youtubePlayer = new YT.Player('youtubeContainer', {
+                videoId: videoId,
+                width: '100%',
+                height: '100%',
+                playerVars: {
+                    autoplay: 1,
+                    controls: 1,       // Use YouTube's own controls
+                    modestbranding: 1,
+                    rel: 0,            // Don't show related videos from other channels
+                    fs: 1,             // Allow fullscreen
+                    iv_load_policy: 3, // Hide video annotations
+                    enablejsapi: 1,
+                },
+                events: {
+                    onReady: (e) => {
+                        e.target.playVideo();
+                        // Update header stats to reflect YouTube mode
+                        document.getElementById('bufferPercent').textContent = 'YT';
+                        document.getElementById('networkSpeed').textContent = 'YT';
+                    },
+                    onError: (e) => {
+                        const ytErrors = {
+                            2:  'Invalid YouTube video ID',
+                            5:  'This video cannot be played in an embedded player',
+                            100: 'Video not found or removed',
+                            101: 'Video owner does not allow embedding',
+                            150: 'Video owner does not allow embedding',
+                        };
+                        const msg = ytErrors[e.data] || `YouTube error code ${e.data}`;
+                        this.showError(`YouTube: ${msg}`);
+                    }
+                }
+            });
+        };
+
+        // The IFrame API may already be loaded (user loaded a 2nd YT video)
+        if (window.YT && window.YT.Player) {
+            initPlayer();
+        } else {
+            // Inject the IFrame API script once; set a global callback it will invoke
+            window.onYouTubeIframeAPIReady = initPlayer;
+            if (!document.getElementById('yt-iframe-api')) {
+                const tag = document.createElement('script');
+                tag.id = 'yt-iframe-api';
+                tag.src = 'https://www.youtube.com/iframe_api';
+                document.head.appendChild(tag);
+            }
+        }
+    }
+
+    /**
+     * Tears down the YouTube IFrame player and restores the native video UI.
+     * Called whenever the user navigates back to the URL input screen.
+     */
+    destroyYouTubePlayer() {
+        if (!this.isYouTubeMode) return;
+        this.isYouTubeMode = false;
+
+        if (this.youtubePlayer && typeof this.youtubePlayer.destroy === 'function') {
+            try { this.youtubePlayer.stopVideo(); } catch (_) {}
+            try { this.youtubePlayer.destroy(); } catch (_) {}
+            this.youtubePlayer = null;
+        }
+
+        const container = document.getElementById('youtubeContainer');
+        if (container) container.remove();
+
+        // Restore native video element and custom controls
+        this.video.style.display = '';
+        this.controls.style.display = '';
+        this.playOverlay.style.display = '';
+        this.bufferIndicator.style.display = '';
     }
     
     async loadDirectVideo(url) {
@@ -1184,6 +1339,9 @@ class StreamFlowPlayer {
         this.urlSection.classList.remove('hidden');
         this.playerSection.classList.remove('active');
         
+        // Tear down YouTube player if active
+        this.destroyYouTubePlayer();
+
         // Stop buffer management
         this.stopBufferManagement();
         
